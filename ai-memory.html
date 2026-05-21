@@ -1,0 +1,1702 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI 记忆模块 — 架构梳理</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #0d0f14;
+    --surface: #161820;
+    --surface2: #1e2130;
+    --border: #2a2e3d;
+    --accent: #6c63ff;
+    --accent2: #00d2b4;
+    --accent3: #ff6b6b;
+    --accent4: #ffa94d;
+    --text: #e4e6f0;
+    --muted: #7a7f99;
+    --tag-bg: rgba(108,99,255,0.12);
+  }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    font-size: 14px;
+    line-height: 1.7;
+  }
+  /* NAV */
+  nav {
+    position: sticky; top: 0; z-index: 100;
+    background: rgba(13,15,20,0.92);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 32px;
+    padding: 14px 48px;
+  }
+  nav .logo { font-size: 15px; font-weight: 700; color: var(--accent); letter-spacing: .5px; }
+  nav a { color: var(--muted); text-decoration: none; font-size: 13px; transition: color .2s; }
+  nav a:hover { color: var(--text); }
+
+  /* HERO */
+  .hero {
+    text-align: center;
+    padding: 80px 24px 60px;
+    background: radial-gradient(ellipse 80% 60% at 50% -10%, rgba(108,99,255,0.18) 0%, transparent 70%);
+  }
+  .hero-tag {
+    display: inline-block;
+    background: var(--tag-bg);
+    border: 1px solid rgba(108,99,255,0.3);
+    color: var(--accent);
+    font-size: 12px; font-weight: 600;
+    padding: 4px 12px; border-radius: 99px;
+    margin-bottom: 20px; letter-spacing: 1px; text-transform: uppercase;
+  }
+  .hero h1 { font-size: 42px; font-weight: 800; line-height: 1.2; margin-bottom: 16px; }
+  .hero h1 span { color: var(--accent); }
+  .hero p { color: var(--muted); font-size: 16px; max-width: 520px; margin: 0 auto; }
+
+  /* LAYOUT */
+  .container { max-width: 1200px; margin: 0 auto; padding: 0 48px; }
+  .section { margin-bottom: 72px; }
+  .section-title {
+    font-size: 11px; font-weight: 700; letter-spacing: 2px;
+    text-transform: uppercase; color: var(--accent);
+    margin-bottom: 24px; display: flex; align-items: center; gap: 10px;
+  }
+  .section-title::after {
+    content: ''; flex: 1; height: 1px; background: var(--border);
+  }
+  h2 { font-size: 22px; font-weight: 700; margin-bottom: 8px; }
+  h3 { font-size: 16px; font-weight: 600; margin-bottom: 12px; color: var(--text); }
+
+  /* CARDS */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 24px;
+  }
+  .card:hover { border-color: rgba(108,99,255,0.4); transition: border-color .2s; }
+
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+
+  /* LAYER ARCHITECTURE */
+  .arch-layers { display: flex; flex-direction: column; gap: 0; }
+  .arch-layer {
+    display: flex; align-items: stretch; gap: 0;
+    position: relative;
+  }
+  .arch-layer::before {
+    content: '';
+    position: absolute; left: 50px; top: 100%;
+    width: 2px; height: 20px;
+    background: linear-gradient(to bottom, var(--border), transparent);
+    z-index: 1;
+  }
+  .arch-layer:last-child::before { display: none; }
+  .layer-num {
+    width: 40px; height: 40px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 800; font-size: 16px; flex-shrink: 0; margin-right: 20px; margin-top: 4px;
+  }
+  .layer-body { flex: 1; }
+  .layer-name { font-weight: 700; font-size: 15px; margin-bottom: 4px; }
+  .layer-desc { color: var(--muted); font-size: 13px; line-height: 1.6; }
+  .layer-tag {
+    display: inline-block; font-size: 11px; font-weight: 600;
+    padding: 2px 8px; border-radius: 4px; margin-top: 8px;
+  }
+  .spacer { height: 20px; }
+
+  /* RISK TABLE */
+  .risk-table { width: 100%; border-collapse: collapse; }
+  .risk-table th {
+    text-align: left; font-size: 11px; letter-spacing: 1px; text-transform: uppercase;
+    color: var(--muted); padding: 10px 16px; border-bottom: 1px solid var(--border);
+    background: var(--surface2);
+  }
+  .risk-table td {
+    padding: 12px 16px; border-bottom: 1px solid var(--border);
+    font-size: 13px; vertical-align: top;
+  }
+  .risk-table tr:last-child td { border-bottom: none; }
+  .risk-table tr:hover td { background: rgba(255,255,255,0.02); }
+  .badge {
+    display: inline-flex; align-items: center;
+    font-size: 11px; font-weight: 600; padding: 2px 8px;
+    border-radius: 4px; white-space: nowrap;
+  }
+  .badge-yes { background: rgba(0,210,180,0.12); color: var(--accent2); border: 1px solid rgba(0,210,180,0.2); }
+  .badge-no  { background: rgba(122,127,153,0.12); color: var(--muted); border: 1px solid rgba(122,127,153,0.2); }
+  .badge-p1  { background: rgba(108,99,255,0.12); color: var(--accent); border: 1px solid rgba(108,99,255,0.25); }
+  .badge-p2  { background: rgba(255,106,107,0.12); color: var(--accent3); border: 1px solid rgba(255,106,107,0.25); }
+
+  /* FORGET MECHANISMS */
+  .forget-card {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 10px; padding: 20px;
+  }
+  .forget-icon { font-size: 28px; margin-bottom: 12px; }
+  .formula {
+    font-family: "Courier New", monospace;
+    background: rgba(108,99,255,0.1);
+    border: 1px solid rgba(108,99,255,0.2);
+    border-radius: 6px; padding: 10px 14px;
+    font-size: 13px; color: #a89cff; margin: 12px 0;
+  }
+
+  /* MEMORY TYPES */
+  .mem-type {
+    border-radius: 10px; padding: 20px;
+    border: 1px solid var(--border);
+  }
+  .mem-long { background: linear-gradient(135deg, rgba(108,99,255,0.06) 0%, var(--surface) 100%); border-color: rgba(108,99,255,0.2); }
+  .mem-short { background: linear-gradient(135deg, rgba(0,210,180,0.06) 0%, var(--surface) 100%); border-color: rgba(0,210,180,0.2); }
+  .mem-type h3 { margin-bottom: 14px; }
+  .field-list { list-style: none; }
+  .field-list li {
+    display: flex; align-items: flex-start; gap: 8px;
+    padding: 6px 0; border-bottom: 1px solid var(--border); font-size: 13px;
+  }
+  .field-list li:last-child { border: none; }
+  .field-list li::before { content: ''; width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; margin-top: 7px; }
+  .mem-long .field-list li::before { background: var(--accent); }
+  .mem-short .field-list li::before { background: var(--accent2); }
+  .field-sub { color: var(--muted); font-size: 12px; margin-left: auto; }
+
+  /* DATA STRUCTURE */
+  .code-block {
+    background: #0a0c10;
+    border: 1px solid var(--border);
+    border-radius: 8px; padding: 16px 20px;
+    font-family: "Courier New", monospace;
+    font-size: 12.5px; line-height: 1.8;
+    color: #a0aec0; overflow-x: auto;
+  }
+  .code-key { color: #68d391; }
+  .code-str { color: #fbb6ce; }
+  .code-type { color: #90cdf4; }
+  .code-comment { color: #4a5568; }
+
+  /* RECALL STRATEGY */
+  .recall-item {
+    display: flex; align-items: center; gap: 12px;
+    padding: 10px 14px; border-radius: 8px;
+    background: var(--surface2); margin-bottom: 8px;
+    border: 1px solid var(--border); font-size: 13px;
+  }
+  .recall-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+
+  /* PHASE TIMELINE */
+  .phase-row { display: flex; gap: 16px; }
+  .phase-card {
+    flex: 1; border-radius: 12px; padding: 24px;
+    border: 1px solid var(--border);
+  }
+  .phase-1 { background: linear-gradient(135deg, rgba(108,99,255,0.08) 0%, var(--surface) 100%); border-color: rgba(108,99,255,0.25); }
+  .phase-2 { background: linear-gradient(135deg, rgba(255,106,107,0.08) 0%, var(--surface) 100%); border-color: rgba(255,106,107,0.25); }
+  .phase-label {
+    font-size: 11px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase;
+    margin-bottom: 12px;
+  }
+  .phase-1 .phase-label { color: var(--accent); }
+  .phase-2 .phase-label { color: var(--accent3); }
+  .check-list { list-style: none; }
+  .check-list li { display: flex; gap: 10px; padding: 6px 0; font-size: 13px; color: var(--text); }
+  .check-list li span.icon { font-size: 14px; flex-shrink: 0; }
+
+  /* EVENT EXTRACTION */
+  .rule-block {
+    border-left: 3px solid var(--accent);
+    padding: 12px 16px; margin-bottom: 12px;
+    background: var(--surface2); border-radius: 0 8px 8px 0;
+  }
+  .rule-title { font-weight: 600; font-size: 13px; color: var(--accent); margin-bottom: 4px; }
+  .rule-desc { font-size: 13px; color: var(--muted); }
+  .rule-example {
+    margin-top: 8px; font-size: 12px; color: #a89cff;
+    font-style: italic;
+  }
+
+  /* PREFERENCE FIELDS */
+  .pref-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .pref-card {
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 8px; padding: 14px;
+  }
+  .pref-dim { font-size: 11px; color: var(--accent2); font-weight: 600; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 6px; }
+  .pref-name { font-size: 14px; font-weight: 600; margin-bottom: 6px; }
+  .pref-options { font-size: 12px; color: var(--muted); }
+  .pref-options span {
+    display: inline-block; background: rgba(255,255,255,0.05);
+    border: 1px solid var(--border); border-radius: 4px;
+    padding: 1px 6px; margin: 2px 2px 0 0;
+  }
+
+  /* FOOTER */
+  footer {
+    text-align: center; padding: 40px 48px;
+    border-top: 1px solid var(--border); color: var(--muted); font-size: 12px;
+  }
+  footer strong { color: var(--text); }
+
+  .divider { height: 1px; background: var(--border); margin: 48px 0; }
+  .info-pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 12px; color: var(--muted);
+    background: var(--surface2); border: 1px solid var(--border);
+    padding: 4px 10px; border-radius: 6px;
+  }
+  .info-pill .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent2); }
+
+  .summary-stats {
+    display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 32px;
+  }
+  .stat-item {
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 10px; padding: 16px 20px; text-align: center; flex: 1; min-width: 120px;
+  }
+  .stat-num { font-size: 28px; font-weight: 800; line-height: 1; }
+  .stat-label { font-size: 12px; color: var(--muted); margin-top: 4px; }
+
+  /* =====================
+     HOW-TO SECTION STYLES
+     ===================== */
+
+  /* Pipeline */
+  .pipeline {
+    display: flex; align-items: center; gap: 0;
+    justify-content: space-between;
+    position: relative; padding: 32px 0 16px;
+  }
+  .pipe-step {
+    display: flex; flex-direction: column; align-items: center; gap: 10px;
+    flex: 0 0 auto; position: relative; z-index: 1; cursor: default;
+  }
+  .pipe-node {
+    width: 68px; height: 68px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 26px; position: relative;
+    border: 2px solid transparent;
+    transition: transform .3s;
+  }
+  .pipe-step:hover .pipe-node { transform: scale(1.12); }
+  .pipe-node.n1 { background: rgba(108,99,255,0.15); border-color: rgba(108,99,255,0.4); }
+  .pipe-node.n2 { background: rgba(0,210,180,0.12); border-color: rgba(0,210,180,0.4); }
+  .pipe-node.n3 { background: rgba(255,169,77,0.12); border-color: rgba(255,169,77,0.4); }
+  .pipe-node.n4 { background: rgba(255,106,107,0.12); border-color: rgba(255,106,107,0.4); }
+  .pipe-node.n5 { background: rgba(104,211,145,0.12); border-color: rgba(104,211,145,0.4); }
+  .pipe-label { font-size: 12px; font-weight: 600; text-align: center; }
+  .pipe-sub { font-size: 11px; color: var(--muted); text-align: center; max-width: 80px; line-height: 1.4; }
+
+  /* Animated connector */
+  .pipe-conn {
+    flex: 1; height: 2px; position: relative; overflow: visible;
+    background: linear-gradient(to right, var(--border), var(--border));
+    margin: 0 -4px;
+  }
+  .pipe-conn::before {
+    content: '';
+    position: absolute; top: -4px; left: -8px;
+    width: 10px; height: 10px; border-radius: 50%;
+    animation: flowDot 2s linear infinite;
+  }
+  .pipe-conn:nth-child(2)::before { background: var(--accent); animation-delay: 0s; }
+  .pipe-conn:nth-child(4)::before { background: var(--accent2); animation-delay: .5s; }
+  .pipe-conn:nth-child(6)::before { background: var(--accent4); animation-delay: 1s; }
+  .pipe-conn:nth-child(8)::before { background: var(--accent3); animation-delay: 1.5s; }
+
+  @keyframes flowDot {
+    0% { left: -8px; opacity: 0; }
+    10% { opacity: 1; }
+    90% { opacity: 1; }
+    100% { left: calc(100% + 8px); opacity: 0; }
+  }
+
+  /* Step detail cards */
+  .step-cards { display: flex; flex-direction: column; gap: 40px; }
+  .step-card {
+    display: grid; grid-template-columns: 280px 1fr; gap: 40px;
+    align-items: start; padding: 32px;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 16px; position: relative; overflow: hidden;
+  }
+  .step-card::before {
+    content: ''; position: absolute; top: 0; left: 0;
+    width: 4px; height: 100%; border-radius: 4px 0 0 4px;
+  }
+  .step-card.s1::before { background: var(--accent); }
+  .step-card.s2::before { background: var(--accent2); }
+  .step-card.s3::before { background: var(--accent4); }
+  .step-card.s4::before { background: var(--accent3); }
+  .step-card.s5::before { background: #68d391; }
+  .step-head {}
+  .step-num {
+    font-size: 11px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase;
+    margin-bottom: 8px;
+  }
+  .s1 .step-num { color: var(--accent); }
+  .s2 .step-num { color: var(--accent2); }
+  .s3 .step-num { color: var(--accent4); }
+  .s4 .step-num { color: var(--accent3); }
+  .s5 .step-num { color: #68d391; }
+  .step-title { font-size: 20px; font-weight: 800; margin-bottom: 8px; }
+  .step-meta { font-size: 13px; color: var(--muted); line-height: 1.7; }
+  .step-body {}
+
+  /* Trigger sources */
+  .trigger-list { display: flex; flex-direction: column; gap: 10px; }
+  .trigger-item {
+    display: flex; align-items: center; gap: 14px;
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 10px; padding: 12px 16px; font-size: 13px;
+    transition: border-color .2s, transform .2s;
+  }
+  .trigger-item:hover { border-color: var(--accent); transform: translateX(4px); }
+  .trigger-icon {
+    width: 36px; height: 36px; border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px; flex-shrink: 0;
+  }
+  .trigger-text strong { display: block; font-size: 13px; }
+  .trigger-text span { color: var(--muted); font-size: 12px; }
+
+  /* Extraction demo */
+  .extract-demo {
+    display: grid; grid-template-columns: 1fr 60px 1fr; gap: 12px; align-items: center;
+  }
+  .chat-bubble {
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 12px; padding: 14px;
+  }
+  .bubble-msg {
+    background: rgba(108,99,255,0.12); border: 1px solid rgba(108,99,255,0.2);
+    border-radius: 8px; padding: 10px 12px; margin-bottom: 8px;
+    font-size: 13px; line-height: 1.6;
+  }
+  .bubble-msg:last-child { margin-bottom: 0; }
+  .highlight-word {
+    background: rgba(255,169,77,0.25); border-radius: 3px;
+    padding: 1px 4px; color: var(--accent4); font-weight: 600;
+    animation: highlightPulse 2s ease-in-out infinite;
+  }
+  @keyframes highlightPulse {
+    0%, 100% { background: rgba(255,169,77,0.2); }
+    50% { background: rgba(255,169,77,0.4); }
+  }
+  .extract-arrow {
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
+    font-size: 11px; color: var(--muted); text-align: center;
+  }
+  .arrow-line {
+    width: 2px; height: 30px; background: linear-gradient(to bottom, var(--accent), var(--accent2));
+    position: relative; margin: 0 auto;
+  }
+  .arrow-line::after {
+    content: '▼'; position: absolute; bottom: -14px; left: -5px;
+    font-size: 10px; color: var(--accent2);
+    animation: arrowBounce 1.2s ease-in-out infinite;
+  }
+  @keyframes arrowBounce {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(4px); }
+  }
+  .json-out {
+    background: #0a0c10; border: 1px solid var(--border);
+    border-radius: 10px; padding: 14px;
+    font-family: "Courier New", monospace; font-size: 12px; line-height: 1.8;
+  }
+  .json-out .typed-line {
+    opacity: 0; transform: translateY(4px);
+    animation: lineAppear .3s forwards;
+  }
+  .json-out .typed-line:nth-child(1) { animation-delay: .3s; }
+  .json-out .typed-line:nth-child(2) { animation-delay: .7s; }
+  .json-out .typed-line:nth-child(3) { animation-delay: 1.1s; }
+  .json-out .typed-line:nth-child(4) { animation-delay: 1.5s; }
+  .json-out .typed-line:nth-child(5) { animation-delay: 1.9s; }
+  .json-out .typed-line:nth-child(6) { animation-delay: 2.3s; }
+  .json-out .typed-line:nth-child(7) { animation-delay: 2.7s; }
+  @keyframes lineAppear {
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .proc-tag {
+    display: flex; flex-direction: column; gap: 6px; margin-top: 10px;
+  }
+  .proc-item {
+    font-size: 11px; display: flex; gap: 6px; align-items: center;
+    color: var(--muted);
+  }
+  .proc-dot { width: 5px; height: 5px; border-radius: 50%; flex-shrink: 0; }
+
+  /* Dedup decision */
+  .dedup-grid { display: flex; flex-direction: column; gap: 10px; }
+  .dedup-row {
+    display: grid; grid-template-columns: 1fr 44px 1fr;
+    gap: 12px; align-items: center;
+  }
+  .dedup-input {
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 8px; padding: 10px 14px; font-size: 12px; line-height: 1.5;
+  }
+  .dedup-result {
+    border-radius: 8px; padding: 10px 14px; font-size: 12px; line-height: 1.5;
+    font-weight: 600;
+  }
+  .dedup-skip { background: rgba(122,127,153,0.1); border: 1px solid rgba(122,127,153,0.2); color: var(--muted); }
+  .dedup-add { background: rgba(0,210,180,0.1); border: 1px solid rgba(0,210,180,0.2); color: var(--accent2); }
+  .dedup-update { background: rgba(255,169,77,0.1); border: 1px solid rgba(255,169,77,0.2); color: var(--accent4); }
+  .dedup-op {
+    width: 44px; height: 44px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 16px; flex-shrink: 0; margin: 0 auto;
+  }
+  .op-skip { background: rgba(122,127,153,0.12); animation: opPulse 2s ease-in-out infinite; }
+  .op-add { background: rgba(0,210,180,0.12); animation: opPulse 2s ease-in-out infinite .3s; }
+  .op-update { background: rgba(255,169,77,0.12); animation: opPulse 2s ease-in-out infinite .6s; }
+  @keyframes opPulse {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.1); }
+  }
+
+  /* Layer storage */
+  .layers-anim { display: flex; flex-direction: column; gap: 0; }
+  .anim-layer {
+    padding: 14px 18px; border-radius: 0; position: relative;
+    font-size: 13px; border: 1px solid var(--border); margin-top: -1px;
+    transition: background .3s;
+  }
+  .anim-layer:first-child { border-radius: 10px 10px 0 0; }
+  .anim-layer:last-child { border-radius: 0 0 10px 10px; }
+  .al1 { background: rgba(108,99,255,0.08); }
+  .al2 { background: rgba(0,210,180,0.06); }
+  .al3 { background: rgba(255,169,77,0.06); }
+  .al-badge {
+    display: inline-block; font-size: 10px; font-weight: 700; padding: 2px 7px;
+    border-radius: 4px; margin-right: 8px; letter-spacing: .5px;
+  }
+  .al1 .al-badge { background: rgba(108,99,255,0.2); color: var(--accent); }
+  .al2 .al-badge { background: rgba(0,210,180,0.15); color: var(--accent2); }
+  .al3 .al-badge { background: rgba(255,169,77,0.15); color: var(--accent4); }
+  .cascade-arrow {
+    display: flex; align-items: center; justify-content: center;
+    height: 20px; color: var(--muted); font-size: 11px;
+    animation: cascadeFlow 1.8s ease-in-out infinite;
+    margin: 4px 0;
+  }
+  @keyframes cascadeFlow {
+    0%, 100% { opacity: .3; transform: translateY(-2px); }
+    50% { opacity: 1; transform: translateY(2px); }
+  }
+  .update-badge {
+    font-size: 10px; padding: 1px 6px; border-radius: 4px; margin-left: 8px;
+    background: rgba(255,106,107,0.15); color: var(--accent3);
+    animation: updateBlink 2s ease-in-out infinite;
+  }
+  @keyframes updateBlink {
+    0%, 80%, 100% { opacity: 1; }
+    40% { opacity: 0.3; }
+  }
+
+  /* Recall flow */
+  .recall-flow { display: flex; flex-direction: column; gap: 8px; }
+  .rf-row {
+    display: flex; align-items: center; gap: 10px; font-size: 13px;
+    padding: 10px 14px; border-radius: 8px;
+    animation: fadeSlideIn .5s both;
+  }
+  @keyframes fadeSlideIn {
+    from { opacity: 0; transform: translateX(-12px); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+  .rf-row:nth-child(1) { animation-delay: 0s; background: rgba(108,99,255,0.08); border: 1px solid rgba(108,99,255,0.2); }
+  .rf-row:nth-child(2) { animation-delay: .2s; background: rgba(0,210,180,0.07); border: 1px solid rgba(0,210,180,0.2); }
+  .rf-row:nth-child(3) { animation-delay: .4s; background: rgba(255,169,77,0.07); border: 1px solid rgba(255,169,77,0.2); }
+  .rf-row:nth-child(4) { animation-delay: .6s; background: rgba(104,211,145,0.07); border: 1px solid rgba(104,211,145,0.2); }
+  .rf-icon { font-size: 18px; flex-shrink: 0; }
+  .rf-label { font-weight: 600; }
+  .rf-desc { color: var(--muted); font-size: 12px; margin-top: 2px; }
+
+  /* Decay SVG */
+  .decay-wrap { position: relative; }
+  .decay-svg { width: 100%; height: 120px; }
+  .decay-path {
+    fill: none; stroke: var(--accent); stroke-width: 2.5;
+    stroke-dasharray: 350; stroke-dashoffset: 350;
+    animation: drawPath 2.5s ease forwards 0.3s;
+  }
+  .decay-fill {
+    fill: url(#decayGrad); opacity: 0;
+    animation: fadeIn .8s forwards 2.5s;
+  }
+  @keyframes drawPath {
+    to { stroke-dashoffset: 0; }
+  }
+  @keyframes fadeIn { to { opacity: .4; } }
+
+  .vdot-dot {
+    r: 5; fill: var(--accent4);
+    animation: dotAppear .4s both;
+  }
+  @keyframes dotAppear { from { r: 0; opacity: 0; } to { r: 5; opacity: 1; } }
+
+  /* Maintenance */
+  .maint-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .maint-card {
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 10px; padding: 18px;
+  }
+
+  .howto-intro {
+    background: linear-gradient(135deg, rgba(108,99,255,0.07) 0%, rgba(0,210,180,0.04) 100%);
+    border: 1px solid rgba(108,99,255,0.2); border-radius: 14px;
+    padding: 24px 28px; margin-bottom: 40px;
+    font-size: 15px; line-height: 1.8; color: var(--text);
+  }
+  .howto-intro strong { color: var(--accent); }
+
+  /* Reusable summary box */
+  .reuse-box {
+    background: var(--surface2); border: 1px solid rgba(108,99,255,0.25);
+    border-radius: 12px; padding: 20px 24px; margin-top: 40px;
+  }
+  .reuse-box h3 { color: var(--accent); margin-bottom: 12px; font-size: 14px; letter-spacing: .5px; }
+  .reuse-principles { display: grid; grid-template-columns: repeat(3,1fr); gap: 12px; }
+  .rp-item {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 8px; padding: 14px; font-size: 13px;
+  }
+  .rp-item .rp-icon { font-size: 20px; margin-bottom: 8px; }
+  .rp-item .rp-title { font-weight: 700; margin-bottom: 4px; }
+  .rp-item .rp-body { color: var(--muted); font-size: 12px; line-height: 1.6; }
+
+  /* Responsive */
+  @media (max-width: 768px) {
+    .grid-2, .grid-3, .grid-4, .phase-row, .pref-grid { grid-template-columns: 1fr; flex-direction: column; }
+    nav { padding: 12px 20px; gap: 16px; }
+    .container { padding: 0 20px; }
+    .hero h1 { font-size: 28px; }
+    .hero { padding: 48px 20px 40px; }
+  }
+</style>
+</head>
+<body>
+
+<nav>
+  <span class="logo">AI · Memory</span>
+  <a href="#arch">架构</a>
+  <a href="#risks">风险</a>
+  <a href="#forget">遗忘</a>
+  <a href="#fields">字段</a>
+  <a href="#recall">召回</a>
+  <a href="#events">事件抽取</a>
+  <a href="#prefs">长期偏好</a>
+  <a href="#phases">一期/二期</a>
+  <a href="#howto" style="color: var(--accent); font-weight: 600;">✦ 搭建流程</a>
+</nav>
+
+<div class="hero">
+  <h1><span>AI 记忆</span>模块<br>架构与实践</h1>
+</div>
+
+<div class="container">
+
+  <!-- OVERVIEW STATS -->
+  <div class="summary-stats">
+    <div class="stat-item">
+      <div class="stat-num" style="color: var(--accent)">3</div>
+      <div class="stat-label">记忆分层</div>
+    </div>
+    <div class="stat-item">
+      <div class="stat-num" style="color: var(--accent2)">2</div>
+      <div class="stat-label">记忆类型（长短期）</div>
+    </div>
+    <div class="stat-item">
+      <div class="stat-num" style="color: var(--accent4)">6</div>
+      <div class="stat-label">核心风险项</div>
+    </div>
+    <div class="stat-item">
+      <div class="stat-num" style="color: var(--accent3)">3</div>
+      <div class="stat-label">遗忘机制</div>
+    </div>
+    <div class="stat-item">
+      <div class="stat-num" style="color: #68d391)">30+</div>
+      <div class="stat-label">记忆字段</div>
+    </div>
+  </div>
+
+  <!-- ARCHITECTURE -->
+  <div class="section" id="arch">
+    <div class="section-title">整体架构</div>
+    <div class="grid-2" style="gap: 24px; align-items: start;">
+
+      <div>
+        <h2 style="margin-bottom: 6px;">三层记忆架构</h2>
+        <p style="color: var(--muted); font-size: 13px; margin-bottom: 28px;">参考 Claude Code 的记忆设计，采用三层分治方案，兼顾上下文效率与信息准确性。</p>
+
+        <div class="arch-layers">
+          <div class="arch-layer">
+            <div class="layer-num" style="background: rgba(108,99,255,0.15); color: var(--accent);">1</div>
+            <div class="layer-body">
+              <div class="layer-name">数据源层</div>
+              <div class="layer-desc">用户原始数据，来自健康档案、跑步设备、用户直接输入。是整套记忆系统的事实基础，更新时会触发上层字段联动更新。</div>
+              <span class="layer-tag" style="background: rgba(108,99,255,0.12); color: var(--accent); border: 1px solid rgba(108,99,255,0.2);">始终可信 · 变更触发级联</span>
+            </div>
+          </div>
+          <div class="spacer"></div>
+
+          <div class="arch-layer">
+            <div class="layer-num" style="background: rgba(0,210,180,0.15); color: var(--accent2);">2</div>
+            <div class="layer-body">
+              <div class="layer-name">脚本推断层</div>
+              <div class="layer-desc">基于数据源通过确定性公式计算得出，如配速五区（由 VDOT 计算）、心率五区（由最大心率计算）、BMI、TRIMP、ACWR 等。</div>
+              <span class="layer-tag" style="background: rgba(0,210,180,0.1); color: var(--accent2); border: 1px solid rgba(0,210,180,0.2);">确定性计算 · L1 变更时重算</span>
+            </div>
+          </div>
+          <div class="spacer"></div>
+
+          <div class="arch-layer">
+            <div class="layer-num" style="background: rgba(255,169,77,0.15); color: var(--accent4);">3</div>
+            <div class="layer-body">
+              <div class="layer-name">大模型推断层</div>
+              <div class="layer-desc">LLM 基于数据源进行语义理解和高层推断，如成绩预测值、用户画像描述、事件偏好提取。<strong>被明确标记为「hint」而非事实</strong>，使用前须对照真实数据验证。</div>
+              <span class="layer-tag" style="background: rgba(255,169,77,0.1); color: var(--accent4); border: 1px solid rgba(255,169,77,0.2);">语义推断 · 使用前须验证</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <div class="card" style="margin-bottom: 16px;">
+          <h3 style="color: var(--accent); margin-bottom: 12px;">记忆的核心设计原则</h3>
+          <div class="rule-block" style="border-color: var(--accent2);">
+            <div class="rule-title" style="color: var(--accent2);">指针式索引（参考 MEMORY.md 设计）</div>
+            <div class="rule-desc">索引层不存实质内容，只存指针。模型始终加载索引，按需拉取具体 topic file，避免全量载入浪费上下文。</div>
+          </div>
+          <div class="rule-block" style="border-color: var(--accent4);">
+            <div class="rule-title" style="color: var(--accent4);">记忆降级为「参考」</div>
+            <div class="rule-desc">记忆可能过期。执行任何操作前，必须对照实际数据验证，防止基于陈旧记忆产生错误推断。</div>
+          </div>
+          <div class="rule-block" style="border-color: var(--accent3);">
+            <div class="rule-title" style="color: var(--accent3);">autoDream 主动维护</div>
+            <div class="rule-desc">用户空闲时自动运行：合并零散观察 → 消除逻辑矛盾 → 将「可能是这样」固化为「确认是这样」或标记待验证。</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3 style="margin-bottom: 10px;">更新触发链</h3>
+          <div style="display: flex; flex-direction: column; gap: 8px;">
+            <div style="display: flex; align-items: center; gap: 10px; font-size: 13px;">
+              <span style="background: rgba(108,99,255,0.15); border-radius: 6px; padding: 4px 10px; color: var(--accent);">用户行为</span>
+              <span style="color: var(--muted)">→</span>
+              <span style="color: var(--muted)">L1 数据源更新</span>
+            </div>
+            <div style="display: flex; align-items: center; gap: 10px; font-size: 13px;">
+              <span style="background: rgba(0,210,180,0.12); border-radius: 6px; padding: 4px 10px; color: var(--accent2);">对话内容</span>
+              <span style="color: var(--muted)">→</span>
+              <span style="color: var(--muted)">L3 事件/偏好抽取</span>
+            </div>
+            <div style="display: flex; align-items: center; gap: 10px; font-size: 13px;">
+              <span style="background: rgba(255,169,77,0.12); border-radius: 6px; padding: 4px 10px; color: var(--accent4);">主动更新</span>
+              <span style="color: var(--muted)">→</span>
+              <span style="color: var(--muted)">覆盖式/增量式写入</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="divider"></div>
+
+  <!-- RISKS -->
+  <div class="section" id="risks">
+    <div class="section-title">记忆风险 &amp; 解决方案</div>
+    <div class="card" style="padding: 0; overflow: hidden;">
+      <table class="risk-table" style="width:100%;">
+        <thead>
+          <tr>
+            <th style="width: 28%">风险问题</th>
+            <th style="width: 42%">解决方案</th>
+            <th style="width: 15%">一期</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>
+              <strong>时序问题</strong><br>
+              <span style="color: var(--muted)">「周三有会议」在不同时间重复出现时如何区分</span>
+            </td>
+            <td>对时间类信息附加当前对话时间，Prompt 中要求模型改写为真实日期而非代词</td>
+            <td><span class="badge badge-yes">一期</span></td>
+          </tr>
+          <tr>
+            <td>
+              <strong>指代不明</strong><br>
+              <span style="color: var(--muted)">「他」「这首歌」「这件事」等省略主体导致混淆</span>
+            </td>
+            <td>Prompt 中对指代信息进行过滤，存储前强制结合上下文精准定位</td>
+            <td><span class="badge badge-yes">一期</span></td>
+          </tr>
+          <tr>
+            <td>
+              <strong>调用频次</strong><br>
+              <span style="color: var(--muted)">记忆稀疏时频繁调用导致 response 单一重复</span>
+            </td>
+            <td>记忆工具化，设置准入判断，按需触发而非每次必调</td>
+            <td><span class="badge badge-no">二期</span></td>
+          </tr>
+          <tr>
+            <td>
+              <strong>抽取范畴</strong><br>
+              <span style="color: var(--muted)">上下文窗口有限，如何确定抽取边界</span>
+            </td>
+            <td>限制在 5~10 轮（10~20 条）对话内，长回复用省略号压缩</td>
+            <td><span class="badge badge-yes">一期</span></td>
+          </tr>
+          <tr>
+            <td>
+              <strong>内容生成</strong><br>
+              <span style="color: var(--muted)">不同字段存储结构差异、容量设定</span>
+            </td>
+            <td>用 JSON 字段维护，各字段独立互不影响</td>
+            <td><span class="badge badge-yes">一期</span></td>
+          </tr>
+          <tr>
+            <td>
+              <strong>内容更新</strong><br>
+              <span style="color: var(--muted)">用户喜好随时间变化，旧记忆如何处理</span>
+            </td>
+            <td>固定字段用覆盖逻辑（保稳定性）；事件字段用增量逻辑 + LLM 判断是否过期</td>
+            <td><span class="badge badge-yes">一期</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="divider"></div>
+
+  <!-- FORGETTING -->
+  <div class="section" id="forget">
+    <div class="section-title">遗忘机制</div>
+    <div class="grid-3">
+      <div class="forget-card">
+        <div class="forget-icon">📉</div>
+        <h3>渐进式衰退</h3>
+        <p style="color: var(--muted); font-size: 13px; margin-bottom: 8px;">适用于长期记忆，模拟艾宾浩斯遗忘曲线。</p>
+        <div class="formula">y = e<sup>-k(t - t₀)</sup></div>
+        <p style="font-size: 12px; color: var(--muted);">y：剩余记忆量 · k：遗忘速率 · t₀：学习结束时间</p>
+        <div style="margin-top: 12px; font-size: 13px; color: var(--text);">
+          <strong>实际应用：</strong><br>
+          <span style="color: var(--muted)">VDOT 随停跑天数衰减：<br>新VDOT = 旧VDOT × (1 − (停跑天数 − 7) × 0.003)</span>
+        </div>
+      </div>
+
+      <div class="forget-card">
+        <div class="forget-icon">⏱️</div>
+        <h3>阈值类遗忘</h3>
+        <p style="color: var(--muted); font-size: 13px; margin-bottom: 8px;">适用于短期记忆，设立过期天数直接删除。</p>
+        <div style="margin-top: 8px;">
+          <div style="font-size: 13px; margin-bottom: 8px;">适用场景：</div>
+          <div class="recall-item" style="padding: 8px 12px;">
+            <div class="recall-dot" style="background: var(--accent2);"></div>
+            感冒等短期疾病状态
+          </div>
+          <div class="recall-item" style="padding: 8px 12px;">
+            <div class="recall-dot" style="background: var(--accent2);"></div>
+            最近跑步历史（限最近15轮）
+          </div>
+          <div class="recall-item" style="padding: 8px 12px;">
+            <div class="recall-dot" style="background: var(--accent2);"></div>
+            阶段 PB（按周/月过期）
+          </div>
+        </div>
+      </div>
+
+      <div class="forget-card">
+        <div class="forget-icon">🔄</div>
+        <h3>覆盖式更新</h3>
+        <p style="color: var(--muted); font-size: 13px; margin-bottom: 8px;">本质是遗忘旧值同时提取可持续信息。</p>
+        <div style="margin-top: 8px; font-size: 13px;">
+          <div style="margin-bottom: 8px;">策略：</div>
+          <div class="rule-block" style="border-color: var(--accent4); margin-bottom: 8px;">
+            <div class="rule-desc">固定字段（如用户偏好）：新值直接覆盖旧值，保证字段稳定不膨胀。</div>
+          </div>
+          <div class="rule-block" style="border-color: var(--accent3);">
+            <div class="rule-desc">事件字段：保留历史增量，由 LLM 判断每条记录是否已过期。</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="divider"></div>
+
+  <!-- FIELDS -->
+  <div class="section" id="fields">
+    <div class="section-title">记忆字段体系</div>
+    <div class="grid-2" style="gap: 24px; align-items: start;">
+
+      <!-- 长期记忆 -->
+      <div class="mem-type mem-long">
+        <h3 style="color: var(--accent);">长期记忆字段</h3>
+        <p style="font-size: 12px; color: var(--muted); margin-bottom: 14px;">字段来源周期长，着重强调字段的衰减逻辑</p>
+        <ul class="field-list">
+          <li>
+            <div>
+              <div style="font-weight: 600;">用户基础画像</div>
+              <div style="font-size: 12px; color: var(--muted);">BMI、最大心率、乳酸阈心率、VDOT、配速五区、心率五区</div>
+            </div>
+            <span class="field-sub"><span class="badge badge-p1">L1/L2</span></span>
+          </li>
+          <li>
+            <div>
+              <div style="font-weight: 600;">健康档案</div>
+              <div style="font-size: 12px; color: var(--muted);">年龄、性别、身高、体重、最大摄氧量、HRV、基础代谢、心率恢复</div>
+            </div>
+            <span class="field-sub"><span class="badge badge-p1">L1</span></span>
+          </li>
+          <li>
+            <div>
+              <div style="font-weight: 600;">训练负荷指标</div>
+              <div style="font-size: 12px; color: var(--muted);">TRIMP（7天累积/日均/单次最大）、ACWR（急慢性负荷比）</div>
+            </div>
+            <span class="field-sub"><span class="badge badge-p1">L2</span></span>
+          </li>
+          <li>
+            <div>
+              <div style="font-weight: 600;">历史 PB 记录</div>
+              <div style="font-size: 12px; color: var(--muted);">1KM / 3KM / 5KM / 10KM 最佳成绩，含时间地点</div>
+            </div>
+            <span class="field-sub"><span class="badge badge-p1">L1</span></span>
+          </li>
+          <li>
+            <div>
+              <div style="font-weight: 600;">成绩预测值</div>
+              <div style="font-size: 12px; color: var(--muted);">1KM~全马预测及依据，基于 VDOT + 丹尼尔斯公式</div>
+            </div>
+            <span class="field-sub"><span class="badge badge-p1">L3</span></span>
+          </li>
+          <li>
+            <div>
+              <div style="font-weight: 600;">自然语言描述字段</div>
+              <div style="font-size: 12px; color: var(--muted);">将以上字段转化为可直接注入 Prompt 的文字描述</div>
+            </div>
+            <span class="field-sub"><span class="badge badge-p1">L3</span></span>
+          </li>
+        </ul>
+      </div>
+
+      <!-- 短期记忆 -->
+      <div class="mem-type mem-short">
+        <h3 style="color: var(--accent2);">短期记忆字段</h3>
+        <p style="font-size: 12px; color: var(--muted); margin-bottom: 14px;">着重强调字段的过期逻辑，由 LLM 或时间阈值触发失效</p>
+        <ul class="field-list">
+          <li>
+            <div>
+              <div style="font-weight: 600;">身体症状 &amp; 运动损伤</div>
+              <div style="font-size: 12px; color: var(--muted);">含发生时间和距今天数，7天以上短期伤病视为过期</div>
+            </div>
+            <span class="field-sub"><span class="badge badge-p1">LLM判过期</span></span>
+          </li>
+          <li>
+            <div>
+              <div style="font-weight: 600;">生理期 &amp; 睡眠时间</div>
+              <div style="font-size: 12px; color: var(--muted);">含周期长度、最近开始时间、距今天数</div>
+            </div>
+            <span class="field-sub"><span class="badge badge-p1">时间戳过期</span></span>
+          </li>
+          <li>
+            <div>
+              <div style="font-weight: 600;">阶段 PB（周/月）</div>
+              <div style="font-size: 12px; color: var(--muted);">本月/本周各距离最佳 PB，周期结束失效</div>
+            </div>
+            <span class="field-sub"><span class="badge badge-p1">L1</span></span>
+          </li>
+          <li>
+            <div>
+              <div style="font-weight: 600;">周/月累计跑量</div>
+              <div style="font-size: 12px; color: var(--muted);">训练次数、最大距离、最快配速、最长时间跑步记录</div>
+            </div>
+            <span class="field-sub"><span class="badge badge-p1">L1</span></span>
+          </li>
+          <li>
+            <div>
+              <div style="font-weight: 600;">用户事件</div>
+              <div style="font-size: 12px; color: var(--muted);">从对话中抽取的有时效日程，含去指代化处理后的描述</div>
+            </div>
+            <span class="field-sub"><span class="badge badge-p2">二期</span></span>
+          </li>
+          <li>
+            <div>
+              <div style="font-weight: 600;">运动损伤查询</div>
+              <div style="font-size: 12px; color: var(--muted);">用户主诉的不适，与北体知识库匹配后的建议要点</div>
+            </div>
+            <span class="field-sub"><span class="badge badge-p2">二期</span></span>
+          </li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- 二期数据结构 -->
+    <div style="margin-top: 24px;">
+      <div class="card">
+        <h3 style="margin-bottom: 12px;">二期统一数据结构 — 时序化 List</h3>
+        <p style="color: var(--muted); font-size: 13px; margin-bottom: 16px;">二期将所有可变字段从单值改为增量列表，支持时间维度的精确查询。</p>
+        <div class="code-block">
+<span class="code-comment">// 所有可变字段的统一结构（以身高为例）</span>
+<span class="code-key">"身高"</span>: [
+  {
+    <span class="code-key">"value"</span>: <span class="code-str">"175cm"</span>,          <span class="code-comment">// 字段值</span>
+    <span class="code-key">"update_date"</span>: <span class="code-str">"2026-04-01"</span>,  <span class="code-comment">// 记录写入时间</span>
+    <span class="code-key">"date"</span>: <span class="code-str">"2026-03-20"</span>,       <span class="code-comment">// 事件/测量发生时间</span>
+    <span class="code-key">"source"</span>: <span class="code-str">"用户输入"</span>          <span class="code-comment">// 数据来源</span>
+  },
+  ...
+],
+
+<span class="code-comment">// 召回示例：查询 2026-04-01 的身高</span>
+<span class="code-comment">// → 当天无记录则取前一次（2026-03-20），确保时间点有值</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="divider"></div>
+
+  <!-- RECALL -->
+  <div class="section" id="recall">
+    <div class="section-title">召回策略</div>
+    <div class="grid-2" style="gap: 24px;">
+
+      <div>
+        <h3 style="margin-bottom: 16px;">一期召回方式</h3>
+        <div class="recall-item">
+          <div class="recall-dot" style="background: var(--accent);"></div>
+          <div>
+            <div style="font-weight: 600;">all_vars · 全召回</div>
+            <div style="color: var(--muted); font-size: 12px;">用户基础画像、健康档案、PB、预测值、损伤描述 → 每次全量注入 Prompt</div>
+          </div>
+        </div>
+        <div class="recall-item">
+          <div class="recall-dot" style="background: var(--accent4);"></div>
+          <div>
+            <div style="font-weight: 600;">plan_vars · 训练计划召回</div>
+            <div style="color: var(--muted); font-size: 12px;">配速五区基础距离等字段，仅在制定训练计划时召回</div>
+          </div>
+        </div>
+        <div class="recall-item">
+          <div class="recall-dot" style="background: var(--accent2);"></div>
+          <div>
+            <div style="font-weight: 600;">run_qa_vars · 跑步问答召回</div>
+            <div style="color: var(--muted); font-size: 12px;">成绩预测值、运动损伤查询等，仅在跑步相关问答中触发</div>
+          </div>
+        </div>
+        <div class="recall-item">
+          <div class="recall-dot" style="background: var(--accent3);"></div>
+          <div>
+            <div style="font-weight: 600;">run_analysis_vars · 运动分析召回</div>
+            <div style="color: var(--muted); font-size: 12px;">运动分析链路专用字段，精确控制上下文用量</div>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <h3 style="margin-bottom: 16px;">二期数据筛选模块</h3>
+        <div class="card" style="padding: 16px;">
+          <div style="margin-bottom: 14px; font-size: 13px; color: var(--muted);">增加时间维度和字段名的精确筛选：</div>
+          <table style="width: 100%; font-size: 13px; border-collapse: collapse;">
+            <tr style="border-bottom: 1px solid var(--border);">
+              <td style="padding: 8px 0; color: var(--muted); width: 40%;">起止时间</td>
+              <td style="padding: 8px 0;"><code style="color: var(--accent2);">start_time / end_time</code></td>
+            </tr>
+            <tr style="border-bottom: 1px solid var(--border);">
+              <td style="padding: 8px 0; color: var(--muted);">字段名称</td>
+              <td style="padding: 8px 0;"><code style="color: var(--accent2);">"所有字段" / "身高"</code></td>
+            </tr>
+            <tr>
+              <td style="padding: 8px 0; color: var(--muted);">最近 N 条</td>
+              <td style="padding: 8px 0;"><code style="color: var(--accent2);">latest_n_records: int</code></td>
+            </tr>
+          </table>
+          <div style="margin-top: 14px; font-size: 12px; color: var(--muted); line-height: 1.7; background: var(--bg); border-radius: 6px; padding: 10px 12px;">
+            <strong style="color: var(--text);">范围为空时的处理规则：</strong><br>
+            若查询范围内无记录，自动补取范围前最近一次历史记录，保证时间点查询始终有值。
+          </div>
+        </div>
+
+        <div class="card" style="margin-top: 16px; padding: 16px;">
+          <h3 style="margin-bottom: 10px; font-size: 14px;">下游使用的三层上下文</h3>
+          <div style="font-size: 13px; display: flex; flex-direction: column; gap: 8px;">
+            <div style="display: flex; gap: 10px; align-items: flex-start;">
+              <span style="background: rgba(108,99,255,0.15); border-radius: 4px; padding: 2px 8px; font-size: 11px; color: var(--accent); flex-shrink: 0;">①</span>
+              <span>Sig 对话的上下文 <span style="color: var(--muted)">（过去 3 轮，原汁原味）</span></span>
+            </div>
+            <div style="display: flex; gap: 10px; align-items: flex-start;">
+              <span style="background: rgba(0,210,180,0.12); border-radius: 4px; padding: 2px 8px; font-size: 11px; color: var(--accent2); flex-shrink: 0;">②</span>
+              <span>Sig 对用户的最新记忆记录 <span style="color: var(--muted)">（结构化字段）</span></span>
+            </div>
+            <div style="display: flex; gap: 10px; align-items: flex-start;">
+              <span style="background: rgba(255,169,77,0.12); border-radius: 4px; padding: 2px 8px; font-size: 11px; color: var(--accent4); flex-shrink: 0;">③</span>
+              <span>用户事件和偏好 <span style="color: var(--muted)">（从对话抽取）</span></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="divider"></div>
+
+  <!-- EVENT EXTRACTION -->
+  <div class="section" id="events">
+    <div class="section-title">事件 &amp; 偏好抽取（二期）</div>
+    <div class="grid-2" style="gap: 24px;">
+
+      <div>
+        <h3 style="margin-bottom: 16px;">三类识别目标</h3>
+        <div class="forget-card" style="margin-bottom: 12px;">
+          <div style="display: flex; gap: 12px; align-items: flex-start;">
+            <div style="font-size: 22px;">📅</div>
+            <div>
+              <div style="font-weight: 600; margin-bottom: 4px;">用户事件</div>
+              <div style="font-size: 13px; color: var(--muted);">与特定时间点强相关。date 取事件实际发生日期。</div>
+              <div style="font-size: 12px; color: #a89cff; margin-top: 6px; font-style: italic;">「我昨天吃了蛋糕」→ date = 昨天日期</div>
+            </div>
+          </div>
+        </div>
+        <div class="forget-card" style="margin-bottom: 12px;">
+          <div style="display: flex; gap: 12px; align-items: flex-start;">
+            <div style="font-size: 22px;">💡</div>
+            <div>
+              <div style="font-weight: 600; margin-bottom: 4px;">用户偏好（无时效）</div>
+              <div style="font-size: 13px; color: var(--muted);">长期稳定的习惯或喜好。date = null。</div>
+              <div style="font-size: 12px; color: #a89cff; margin-top: 6px; font-style: italic;">「我喜欢早上跑步」→ date = null</div>
+            </div>
+          </div>
+        </div>
+        <div class="forget-card">
+          <div style="display: flex; gap: 12px; align-items: flex-start;">
+            <div style="font-size: 22px;">🎯</div>
+            <div>
+              <div style="font-weight: 600; margin-bottom: 4px;">用户偏好（有时效）</div>
+              <div style="font-size: 13px; color: var(--muted);">针对某时间点的意图计划。date 取对应日期。</div>
+              <div style="font-size: 12px; color: #a89cff; margin-top: 6px; font-style: italic;">「我想明天早起跑步」→ date = 明天日期</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <h3 style="margin-bottom: 16px;">去重规则（3 条）</h3>
+        <div class="rule-block" style="border-color: var(--accent2);">
+          <div class="rule-title" style="color: var(--accent2);">规则 1：完全重复 → 跳过</div>
+          <div class="rule-desc">新内容与已有记录表达同一件事且无信息增量，则忽略。</div>
+          <div class="rule-example">已有「喜欢早上跑步」，再说「喜欢清晨跑步」→ 跳过</div>
+        </div>
+        <div class="rule-block" style="border-color: var(--accent4);">
+          <div class="rule-title" style="color: var(--accent4);">规则 2：冲突或补充 → 新增</div>
+          <div class="rule-desc">与已有记录冲突，或属于实质性补充，则作为新记录追加。</div>
+          <div class="rule-example">已有「喜欢早上跑步」，再说「喜欢晚上跑步」→ 新增冲突记录</div>
+        </div>
+        <div class="rule-block" style="border-color: var(--accent3);">
+          <div class="rule-title" style="color: var(--accent3);">规则 3：补充时间 → 更新</div>
+          <div class="rule-desc">同一事件，新内容补充了之前缺失的时间（date 从 null 变为具体日期），执行更新，value 保持原样仅补日期。</div>
+          <div class="rule-example">已有「用户脚崴了，date=null」，说「昨天把脚崴了」→ 更新 date（同一次受伤前提下）</div>
+        </div>
+
+        <div class="code-block" style="margin-top: 16px; font-size: 12px;">
+<span class="code-comment">// 输出格式</span>
+[
+  {
+    <span class="code-key">"value"</span>: <span class="code-str">"事件或偏好描述（已去指代化）"</span>,
+    <span class="code-key">"date"</span>: <span class="code-str">"YYYY-MM-DD"</span> <span class="code-comment">| null</span>,
+    <span class="code-key">"update_date"</span>: <span class="code-str">"本次对话时间 YYYY-MM-DD"</span>,
+    <span class="code-key">"operation"</span>: <span class="code-str">"新增"</span> <span class="code-comment">| "更新"</span>
+  }
+]
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="divider"></div>
+
+  <!-- PREFERENCE FIELDS -->
+  <div class="section" id="prefs">
+    <div class="section-title">长期跑步偏好字段（二期）</div>
+    <p style="color: var(--muted); font-size: 13px; margin-bottom: 20px;">从运动数据 + 对话中抽取，带置信度打分，每维度提取 1~5 个标签。</p>
+    <div class="pref-grid">
+      <div class="pref-card">
+        <div class="pref-dim">运动表现</div>
+        <div class="pref-name">步频表现</div>
+        <div class="pref-options">
+          <span>很低</span><span>偏低</span><span>正常</span><span>较快</span><span>很快</span>
+        </div>
+      </div>
+      <div class="pref-card">
+        <div class="pref-dim">运动表现</div>
+        <div class="pref-name">配速倾向</div>
+        <div class="pref-options">
+          <span>5-6min/km</span><span>6-7min/km</span><span>7-8min/km</span>
+        </div>
+      </div>
+      <div class="pref-card">
+        <div class="pref-dim">运动表现</div>
+        <div class="pref-name">心率表现</div>
+        <div class="pref-options">
+          <span>很低</span><span>偏低</span><span>正常</span><span>较快</span><span>很快</span>
+        </div>
+      </div>
+      <div class="pref-card">
+        <div class="pref-dim">能力方向</div>
+        <div class="pref-name">能力提升方向</div>
+        <div class="pref-options">
+          <span>运动频次偏低</span><span>单次时长偏短</span><span>配速过慢</span>
+        </div>
+      </div>
+      <div class="pref-card">
+        <div class="pref-dim">能力方向</div>
+        <div class="pref-name">优势表现</div>
+        <div class="pref-options">
+          <span>周频次稳定</span><span>固定时段习惯</span><span>配速进步显著</span>
+        </div>
+      </div>
+      <div class="pref-card">
+        <div class="pref-dim">负荷状态</div>
+        <div class="pref-name">训练负荷</div>
+        <div class="pref-options">
+          <span>不足</span><span>较小</span><span>适中</span><span>较大</span><span>过强</span>
+        </div>
+      </div>
+      <div class="pref-card">
+        <div class="pref-dim">个人偏好</div>
+        <div class="pref-name">运动天气偏好</div>
+        <div class="pref-options">
+          <span>晴天</span><span>多云</span><span>雪天</span><span>雨天</span>
+        </div>
+      </div>
+      <div class="pref-card">
+        <div class="pref-dim">情绪状态 · 有时间戳</div>
+        <div class="pref-name">用户情绪</div>
+        <div class="pref-options">
+          <span>疲惫</span><span>伤心</span><span>快乐</span><span>焦虑</span>
+        </div>
+      </div>
+      <div class="pref-card" style="border-color: rgba(108,99,255,0.2); background: rgba(108,99,255,0.04);">
+        <div class="pref-dim" style="color: var(--accent);">置信度机制</div>
+        <div class="pref-name" style="font-size: 13px;">每个标签携带置信度 1~10 分</div>
+        <div class="pref-options" style="font-size: 12px; color: var(--muted); line-height: 1.8;">
+          数据来源：历史运动数据（≥3次集中出现）+ Sig 对话分析
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="divider"></div>
+
+  <!-- EVALUATION -->
+  <div class="section">
+    <div class="section-title">评估方法</div>
+    <div class="grid-2" style="gap: 16px;">
+      <div class="card">
+        <h3 style="color: var(--accent); margin-bottom: 12px;">直接评测 · 单模块</h3>
+        <p style="font-size: 13px; color: var(--muted);">对模型预测值直接进行人工抽样标注评测。大部分记忆字段（如 VDOT、成绩预测值）可使用此方法，评测精准、成本低。</p>
+        <div style="margin-top: 12px; font-size: 12px; color: var(--text); background: var(--surface2); border-radius: 6px; padding: 10px 12px;">
+          适用：VDOT、配速区间、PB 预测、用户画像字段
+        </div>
+      </div>
+      <div class="card">
+        <h3 style="color: var(--accent2); margin-bottom: 12px;">间接评测 · 端到端</h3>
+        <p style="font-size: 13px; color: var(--muted);">评测记忆模块加入不同链路后的整体效果，是更广泛的评估方式。衡量记忆对最终回复质量的实际贡献。</p>
+        <div style="margin-top: 12px; font-size: 12px; color: var(--text); background: var(--surface2); border-radius: 6px; padding: 10px 12px;">
+          适用：链路整体效果、训练建议个性化程度、用户满意度
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="divider"></div>
+
+  <!-- PHASES -->
+  <div class="section" id="phases">
+    <div class="section-title">一期 vs 二期 功能范围</div>
+    <div class="phase-row">
+      <div class="phase-card phase-1">
+        <div class="phase-label">Phase 1 · 已上线</div>
+        <h2 style="margin-bottom: 16px; font-size: 18px;">基础记忆 Pipeline</h2>
+        <ul class="check-list">
+          <li><span class="icon">✅</span>完成长期 + 短期记忆的生成和更新基础链路</li>
+          <li><span class="icon">✅</span>支持字段级 JSON 存储，长短期字段分类管理</li>
+          <li><span class="icon">✅</span>记忆时序处理（加时间戳、去代词）</li>
+          <li><span class="icon">✅</span>VDOT 渐进衰减机制</li>
+          <li><span class="icon">✅</span>身体症状 LLM 判断是否过期</li>
+          <li><span class="icon">✅</span>提供离线测评数据集</li>
+          <li><span class="icon">✅</span>覆盖/增量双更新逻辑</li>
+          <li><span class="icon">✅</span>解耦跑步数据和对话记录方案对比测试</li>
+        </ul>
+      </div>
+      <div class="phase-card phase-2">
+        <div class="phase-label">Phase 2 · 规划中</div>
+        <h2 style="margin-bottom: 16px; font-size: 18px;">通用记忆调用能力</h2>
+        <ul class="check-list">
+          <li><span class="icon">🔜</span>所有字段改为时序列表结构（value + 4个 key）</li>
+          <li><span class="icon">🔜</span>记忆准入 &amp; 准出模块设计</li>
+          <li><span class="icon">🔜</span>记忆工具化（作为工具按需调用）</li>
+          <li><span class="icon">🔜</span>支持 Key 检索 + 语义相似度检索</li>
+          <li><span class="icon">🔜</span>记忆分层架构（L1/L2/L3 完整实现）</li>
+          <li><span class="icon">🔜</span>事件偏好主动抽取（含去重规则）</li>
+          <li><span class="icon">🔜</span>长期跑步偏好字段（步频/配速/负荷等）</li>
+          <li><span class="icon">🔜</span>LLM 自主推断（无预设字段自由记忆）</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- ===========================
+     HOW-TO: 记忆是怎么搭建的
+     =========================== -->
+<div style="background: linear-gradient(to bottom, var(--bg) 0%, rgba(108,99,255,0.04) 30%, var(--bg) 100%); border-top: 1px solid var(--border); padding: 80px 0 60px;">
+<div class="container">
+
+  <div class="section" id="howto">
+    <div class="section-title" style="font-size: 13px; letter-spacing: 1px;">产品视角 · 记忆搭建全过程</div>
+
+    <div class="howto-intro">
+      记忆不是一个数据库，它是一套<strong>持续运转的信息处理系统</strong>。每一次对话、每一次跑步、每一条健康更新，都会触发这个系统的某个环节。下面用 5 个步骤说清楚：一条信息是怎么从用户嘴里说出来，变成 AI 下次回复时用到的"记忆"的。
+    </div>
+
+    <!-- ① 五步全流程总览 -->
+    <h3 style="margin-bottom: 6px; font-size: 16px;">五步全流程</h3>
+    <p style="color: var(--muted); font-size: 13px; margin-bottom: 0;">动态流转示意 — 数据在各步骤间流动</p>
+
+    <div class="card" style="margin: 16px 0 48px; padding: 28px 32px;">
+      <div class="pipeline">
+        <!-- Step 1 -->
+        <div class="pipe-step">
+          <div class="pipe-node n1">📡</div>
+          <div class="pipe-label">触发</div>
+          <div class="pipe-sub">对话/数据/主动更新</div>
+        </div>
+        <div class="pipe-conn"></div>
+
+        <!-- Step 2 -->
+        <div class="pipe-step">
+          <div class="pipe-node n2">🧪</div>
+          <div class="pipe-label">抽取 &amp; 清洗</div>
+          <div class="pipe-sub">去指代·加时间·结构化</div>
+        </div>
+        <div class="pipe-conn"></div>
+
+        <!-- Step 3 -->
+        <div class="pipe-step">
+          <div class="pipe-node n3">⚖️</div>
+          <div class="pipe-label">写入决策</div>
+          <div class="pipe-sub">新增 / 更新 / 跳过</div>
+        </div>
+        <div class="pipe-conn"></div>
+
+        <!-- Step 4 -->
+        <div class="pipe-step">
+          <div class="pipe-node n4">🗄️</div>
+          <div class="pipe-label">分层存储</div>
+          <div class="pipe-sub">L1/L2/L3 + 过期设定</div>
+        </div>
+        <div class="pipe-conn"></div>
+
+        <!-- Step 5 -->
+        <div class="pipe-step">
+          <div class="pipe-node n5">🔍</div>
+          <div class="pipe-label">按需召回</div>
+          <div class="pipe-sub">查询时注入上下文</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ② 各步骤详解 -->
+    <div class="step-cards">
+
+      <!-- STEP 1: 触发 -->
+      <div class="step-card s1">
+        <div class="step-head">
+          <div class="step-num">Step 1</div>
+          <div class="step-title">什么会触发记忆写入？</div>
+          <div class="step-meta">
+            记忆不是每次都写，只在这三类信号出现时触发。频率和范围由信号类型决定。
+          </div>
+          <div style="margin-top: 16px; font-size: 12px; color: var(--muted); line-height: 1.7;">
+            <div style="margin-bottom: 6px;">🕐 <strong style="color:var(--text)">触发频率：</strong></div>
+            <div>· 跑步数据：每次同步后</div>
+            <div>· 对话事件：每轮对话结束后</div>
+            <div>· 健康档案：用户主动修改时</div>
+          </div>
+        </div>
+        <div class="step-body">
+          <div class="trigger-list">
+            <div class="trigger-item">
+              <div class="trigger-icon" style="background: rgba(108,99,255,0.1);">🏃</div>
+              <div class="trigger-text">
+                <strong>跑步数据同步</strong>
+                <span>手表/App 上传记录 → 更新 VDOT、配速区间、PB、TRIMP 等运动指标。最纯粹的一手数据，直接写入 L1。</span>
+              </div>
+            </div>
+            <div class="trigger-item">
+              <div class="trigger-icon" style="background: rgba(0,210,180,0.1);">💬</div>
+              <div class="trigger-text">
+                <strong>用户对话内容</strong>
+                <span>「我明天有比赛」「最近膝盖不舒服」→ LLM 识别事件和偏好，去指代 + 加时间戳后写入短期/偏好记忆。</span>
+              </div>
+            </div>
+            <div class="trigger-item">
+              <div class="trigger-icon" style="background: rgba(255,169,77,0.1);">📋</div>
+              <div class="trigger-text">
+                <strong>健康档案主动更新</strong>
+                <span>用户在 App 内修改体重、伤病、生理期等 → 直接触发对应字段的覆盖/增量更新，同时联动 L2 重新计算（如 BMI）。</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- STEP 2: 抽取与清洗 -->
+      <div class="step-card s2">
+        <div class="step-head">
+          <div class="step-num">Step 2</div>
+          <div class="step-title">信息怎么变成记忆？</div>
+          <div class="step-meta">
+            原始对话不能直接存。LLM 做三件事：<br>
+            <span style="color: var(--text)">① 去指代</span>（"他"→真实主体）<br>
+            <span style="color: var(--text)">② 时间具象化</span>（"明天"→2026-05-22）<br>
+            <span style="color: var(--text)">③ 结构化</span>（自然语言 → JSON 字段）
+          </div>
+          <div style="margin-top: 16px;">
+            <div class="proc-tag">
+              <div class="proc-item"><div class="proc-dot" style="background: var(--accent);"></div>上下文窗口限制 5~10 轮对话</div>
+              <div class="proc-item"><div class="proc-dot" style="background: var(--accent2);"></div>长回复用省略号压缩后再存</div>
+              <div class="proc-item"><div class="proc-dot" style="background: var(--accent4);"></div>无意义闲聊不触发写入</div>
+            </div>
+          </div>
+        </div>
+        <div class="step-body">
+          <div class="extract-demo">
+            <!-- 原始对话 -->
+            <div class="chat-bubble">
+              <div style="font-size: 11px; color: var(--muted); margin-bottom: 8px; letter-spacing: 1px;">USER INPUT</div>
+              <div class="bubble-msg">
+                我<span class="highlight-word">明天</span>有个<span class="highlight-word">10km比赛</span>，<span class="highlight-word">最近膝盖有点不舒服</span>，想轻松跑一下
+              </div>
+              <div class="bubble-msg" style="background: rgba(0,210,180,0.08); border-color: rgba(0,210,180,0.2);">
+                好的，我<span class="highlight-word">平时喜欢早上</span>跑，一般<span class="highlight-word">6分半配速</span>
+              </div>
+            </div>
+
+            <!-- 箭头 -->
+            <div class="extract-arrow">
+              <div style="font-size: 10px; font-weight: 600; color: var(--accent2); letter-spacing: .5px;">LLM<br>抽取</div>
+              <div class="arrow-line"></div>
+              <div style="margin-top: 20px; font-size: 10px; color: var(--muted);">结构化</div>
+            </div>
+
+            <!-- 输出 JSON -->
+            <div class="json-out">
+              <div class="typed-line"><span style="color:#4a5568">// 事件记忆</span></div>
+              <div class="typed-line"><span style="color:#68d391">"event"</span>: {</div>
+              <div class="typed-line">&nbsp;&nbsp;<span style="color:#68d391">"value"</span>: <span style="color:#fbb6ce">"10km比赛"</span>,</div>
+              <div class="typed-line">&nbsp;&nbsp;<span style="color:#68d391">"date"</span>: <span style="color:#fbb6ce">"2026-05-22"</span></div>
+              <div class="typed-line">}</div>
+              <div class="typed-line"><span style="color:#68d391">"injury"</span>: <span style="color:#fbb6ce">"膝盖不适"</span>,</div>
+              <div class="typed-line"><span style="color:#68d391">"pref_time"</span>: <span style="color:#fbb6ce">"早上"</span>,</div>
+              <div class="typed-line"><span style="color:#68d391">"pref_pace"</span>: <span style="color:#fbb6ce">"6-7min/km"</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- STEP 3: 写入决策 -->
+      <div class="step-card s3">
+        <div class="step-head">
+          <div class="step-num">Step 3</div>
+          <div class="step-title">这条记忆该怎么写？</div>
+          <div class="step-meta">
+            写之前先对比已有记忆，做三选一决策。这是防止记忆膨胀、保持准确性的关键。
+          </div>
+          <div style="margin-top: 16px; background: var(--surface2); border-radius: 8px; padding: 12px;">
+            <div style="font-size: 11px; color: var(--muted); margin-bottom: 8px;">判断顺序</div>
+            <div style="font-size: 12px; display: flex; flex-direction: column; gap: 4px;">
+              <div>1. 完全相同？→ 跳过</div>
+              <div>2. 有冲突/新信息？→ 新增</div>
+              <div>3. 同件事补充时间？→ 更新</div>
+            </div>
+          </div>
+        </div>
+        <div class="step-body">
+          <div class="dedup-grid">
+            <!-- Row 1: 跳过 -->
+            <div class="dedup-row">
+              <div class="dedup-input">
+                <div style="font-size: 10px; color: var(--muted); margin-bottom: 4px;">已有记忆</div>
+                用户喜欢<strong>早上</strong>跑步
+              </div>
+              <div class="dedup-op op-skip">⟳</div>
+              <div class="dedup-result dedup-skip">
+                <div style="font-size: 10px; margin-bottom: 3px;">⊘ 跳过</div>
+                「喜欢清晨跑步」= 同一件事，无增量
+              </div>
+            </div>
+            <!-- Row 2: 新增 -->
+            <div class="dedup-row">
+              <div class="dedup-input">
+                <div style="font-size: 10px; color: var(--muted); margin-bottom: 4px;">已有记忆</div>
+                用户喜欢<strong>早上</strong>跑步
+              </div>
+              <div class="dedup-op op-add">＋</div>
+              <div class="dedup-result dedup-add">
+                <div style="font-size: 10px; margin-bottom: 3px;">✓ 新增</div>
+                「喜欢晚上跑步」与已有冲突，追加记录
+              </div>
+            </div>
+            <!-- Row 3: 更新 -->
+            <div class="dedup-row">
+              <div class="dedup-input">
+                <div style="font-size: 10px; color: var(--muted); margin-bottom: 4px;">已有记忆（date=null）</div>
+                用户脚崴了
+              </div>
+              <div class="dedup-op op-update">✎</div>
+              <div class="dedup-result dedup-update">
+                <div style="font-size: 10px; margin-bottom: 3px;">↻ 更新</div>
+                「昨天崴的」→ 补 date=2026-05-20，value 不变
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- STEP 4: 分层存储 -->
+      <div class="step-card s4">
+        <div class="step-head">
+          <div class="step-num">Step 4</div>
+          <div class="step-title">存在哪一层，怎么过期？</div>
+          <div class="step-meta">
+            不同字段存在不同层，层与层之间有依赖关系——L1 变了，L2 自动重算，L3 也要更新。
+          </div>
+          <div style="margin-top: 16px; font-size: 13px; line-height: 1.8; color: var(--muted);">
+            过期方式也不同：<br>
+            <span style="color: var(--accent4);">长期字段</span> → 渐进衰减（数值随天数下降）<br>
+            <span style="color: var(--accent3);">短期字段</span> → 超过阈值直接删除<br>
+            <span style="color: var(--accent2);">偏好字段</span> → 固定字段覆盖，不膨胀
+          </div>
+        </div>
+        <div class="step-body">
+          <div style="margin-bottom: 16px;">
+            <div class="layers-anim">
+              <div class="anim-layer al1">
+                <span class="al-badge">L1 数据源</span>
+                <strong>体重 68kg</strong>
+                <span style="font-size: 12px; color: var(--muted);"> · 用户输入 · 2026-05-20</span>
+                <span class="update-badge">触发更新 ↓</span>
+              </div>
+              <div class="cascade-arrow">↓ L1 变更 → L2 重算</div>
+              <div class="anim-layer al2">
+                <span class="al-badge">L2 脚本推断</span>
+                <strong>BMI 重新计算</strong>
+                <span style="font-size: 12px; color: var(--muted);"> · 68 ÷ 1.75² = 22.2</span>
+                <span class="update-badge">触发更新 ↓</span>
+              </div>
+              <div class="cascade-arrow">↓ L2 变更 → L3 重生成</div>
+              <div class="anim-layer al3">
+                <span class="al-badge">L3 LLM推断</span>
+                <strong>用户基础信息描述</strong>
+                <span style="font-size: 12px; color: var(--muted);"> · 自然语言重新生成，注入 Prompt</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 过期示意 -->
+          <div style="font-size: 12px; color: var(--muted); margin-top: 12px; border-top: 1px solid var(--border); padding-top: 14px;">
+            <div style="font-weight: 600; color: var(--text); margin-bottom: 8px;">VDOT 衰减示意（停跑后）</div>
+            <div class="decay-wrap">
+              <svg class="decay-svg" viewBox="0 0 400 100" preserveAspectRatio="none">
+                <defs>
+                  <linearGradient id="decayGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#6c63ff" stop-opacity=".6"/>
+                    <stop offset="100%" stop-color="#6c63ff" stop-opacity="0"/>
+                  </linearGradient>
+                </defs>
+                <!-- Grid lines -->
+                <line x1="0" y1="20" x2="400" y2="20" stroke="#2a2e3d" stroke-width="1"/>
+                <line x1="0" y1="60" x2="400" y2="60" stroke="#2a2e3d" stroke-width="1"/>
+                <line x1="0" y1="90" x2="400" y2="90" stroke="#2a2e3d" stroke-width="1"/>
+                <!-- Labels -->
+                <text x="2" y="18" fill="#7a7f99" font-size="9">VDOT 45</text>
+                <text x="2" y="58" fill="#7a7f99" font-size="9">VDOT 40</text>
+                <text x="2" y="88" fill="#7a7f99" font-size="9">VDOT 35</text>
+                <!-- Days -->
+                <text x="80" y="100" fill="#7a7f99" font-size="9" text-anchor="middle">7天</text>
+                <text x="200" y="100" fill="#7a7f99" font-size="9" text-anchor="middle">20天</text>
+                <text x="330" y="100" fill="#7a7f99" font-size="9" text-anchor="middle">40天</text>
+                <!-- Decay fill -->
+                <path class="decay-fill" d="M40,20 C80,20 100,22 140,30 C180,38 220,52 280,70 C320,82 360,90 400,92 L400,95 L40,95 Z"/>
+                <!-- Decay curve -->
+                <path class="decay-path" d="M40,20 C80,20 100,22 140,30 C180,38 220,52 280,70 C320,82 360,90 400,92"/>
+                <!-- Points -->
+                <circle cx="40" cy="20" r="4" fill="#ffa94d" style="animation: dotAppear .3s both 2.5s;"/>
+                <circle cx="140" cy="30" r="4" fill="#ffa94d" style="animation: dotAppear .3s both 2.8s;"/>
+                <circle cx="280" cy="70" r="4" fill="#ffa94d" style="animation: dotAppear .3s both 3.1s;"/>
+                <!-- Vertical line: "停跑" -->
+                <line x1="80" y1="10" x2="80" y2="95" stroke="#ff6b6b" stroke-width="1" stroke-dasharray="3,3"/>
+                <text x="82" y="12" fill="#ff6b6b" font-size="9">停跑</text>
+              </svg>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- STEP 5: 召回注入 -->
+      <div class="step-card s5">
+        <div class="step-head">
+          <div class="step-num">Step 5</div>
+          <div class="step-title">查询时记忆怎么用？</div>
+          <div class="step-meta">
+            AI 回答问题的那一刻，会按链路类型拉取对应字段，组装成"上下文包"一起发给 LLM。记忆不全量加载，只按需注入。
+          </div>
+          <div style="margin-top: 16px; font-size: 12px; color: var(--muted); line-height: 1.8;">
+            <div style="font-weight: 600; color: var(--text); margin-bottom: 4px;">上下文由三部分组成：</div>
+            <div>① 过去 3 轮对话（最近原文）</div>
+            <div>② 结构化记忆字段</div>
+            <div>③ 用户事件 &amp; 偏好</div>
+          </div>
+        </div>
+        <div class="step-body">
+          <div class="recall-flow">
+            <div class="rf-row">
+              <span class="rf-icon">💬</span>
+              <div>
+                <div class="rf-label">用户发问</div>
+                <div class="rf-desc">「帮我制定下周训练计划」</div>
+              </div>
+            </div>
+            <div class="rf-row">
+              <span class="rf-icon">🔎</span>
+              <div>
+                <div class="rf-label">链路判断 → 触发 plan_vars 召回</div>
+                <div class="rf-desc">配速五区基础距离 + VDOT + 健康档案 + 损伤记录</div>
+              </div>
+            </div>
+            <div class="rf-row">
+              <span class="rf-icon">🧩</span>
+              <div>
+                <div class="rf-label">上下文组装</div>
+                <div class="rf-desc">过去3轮对话 ＋ 记忆字段描述 ＋ 用户近期事件</div>
+              </div>
+            </div>
+            <div class="rf-row">
+              <span class="rf-icon">✨</span>
+              <div>
+                <div class="rf-label">LLM 生成个性化回复</div>
+                <div class="rf-desc">「你近期膝盖不舒服，建议下周以轻松跑为主，VDOT 43.2 对应 E 区配速 6:12...」</div>
+              </div>
+            </div>
+          </div>
+
+          <div style="margin-top: 16px; background: var(--surface2); border-radius: 8px; padding: 12px 14px; font-size: 12px; color: var(--muted);">
+            <strong style="color: var(--text); display: block; margin-bottom: 4px;">记忆 ≠ 事实，使用前须验证</strong>
+            记忆可能存在时效问题，LLM 被明确指示：先对照用户最新数据验证，再基于记忆做推断。记忆的角色是"参考线索"，不是"绝对真相"。
+          </div>
+        </div>
+      </div>
+
+    </div><!-- end step-cards -->
+
+    <!-- 维护机制 -->
+    <div style="margin-top: 48px;">
+      <h3 style="margin-bottom: 16px;">后台维护：记忆怎么保持"新鲜"？</h3>
+      <div class="maint-grid">
+        <div class="maint-card">
+          <div style="font-size: 22px; margin-bottom: 10px;">🌙</div>
+          <div style="font-weight: 700; margin-bottom: 6px;">autoDream（空闲时自动运行）</div>
+          <div style="font-size: 13px; color: var(--muted); line-height: 1.8;">
+            用户不活跃时，系统做三件事：
+            <div style="margin-top: 8px; display: flex; flex-direction: column; gap: 6px;">
+              <div style="display: flex; gap: 8px;"><span>🔗</span><span><strong style="color: var(--text)">合并碎片</strong>：多次对话中的零散信息整合成连贯知识</span></div>
+              <div style="display: flex; gap: 8px;"><span>⚡</span><span><strong style="color: var(--text)">消除矛盾</strong>：检测记忆条目间的冲突，保留更新版本</span></div>
+              <div style="display: flex; gap: 8px;"><span>📌</span><span><strong style="color: var(--text)">固化推断</strong>：「可能是这样」→「确认是这样」或标记待验证</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="maint-card">
+          <div style="font-size: 22px; margin-bottom: 10px;">🗑️</div>
+          <div style="font-weight: 700; margin-bottom: 6px;">过期清理策略</div>
+          <div style="font-size: 13px; color: var(--muted); line-height: 1.8;">
+            <div style="display: flex; flex-direction: column; gap: 8px; margin-top: 4px;">
+              <div style="background: rgba(255,169,77,0.08); border-radius: 6px; padding: 10px; border: 1px solid rgba(255,169,77,0.15);">
+                <strong style="color: var(--accent4);">长期记忆衰减</strong><br>
+                VDOT 随停跑天数递减（每天 ×0.003），PB 预测值联动更新
+              </div>
+              <div style="background: rgba(255,106,107,0.08); border-radius: 6px; padding: 10px; border: 1px solid rgba(255,106,107,0.15);">
+                <strong style="color: var(--accent3);">短期记忆阈值删除</strong><br>
+                感冒/伤病超 7 天视为过期；跑步历史只保留最近 15 轮
+              </div>
+              <div style="background: rgba(108,99,255,0.08); border-radius: 6px; padding: 10px; border: 1px solid rgba(108,99,255,0.15);">
+                <strong style="color: var(--accent);">偏好字段覆盖</strong><br>
+                固定字段新值覆盖旧值，不做追加，保证记忆不膨胀
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 可复用原则 -->
+    <div class="reuse-box">
+      <h3>✦ 可复用到其他 AI 产品的核心原则</h3>
+      <div class="reuse-principles">
+        <div class="rp-item">
+          <div class="rp-icon">🗂️</div>
+          <div class="rp-title">指针 > 全量</div>
+          <div class="rp-body">索引层只存"去哪找什么"，正文按需拉取。避免每次把所有记忆都塞进上下文，省 token 且更精准。</div>
+        </div>
+        <div class="rp-item">
+          <div class="rp-icon">🏷️</div>
+          <div class="rp-title">记忆只是参考</div>
+          <div class="rp-body">任何记忆在使用前需对照现实验证。记忆可能过期，把它降级为「参考 hint」而非「绝对事实」，防止基于陈旧信息出错。</div>
+        </div>
+        <div class="rp-item">
+          <div class="rp-icon">⏰</div>
+          <div class="rp-title">时序化存储</div>
+          <div class="rp-body">所有可变字段存成 list-of-dict（含 value/date/update_date/source），而非单值覆盖。支持"某时间点的状态"精确查询。</div>
+        </div>
+        <div class="rp-item">
+          <div class="rp-icon">🔀</div>
+          <div class="rp-title">三选一写入决策</div>
+          <div class="rp-body">新增 / 更新 / 跳过，写之前必须与已有记忆对比。防止信息重复堆积、矛盾共存，保持记忆库整洁。</div>
+        </div>
+        <div class="rp-item">
+          <div class="rp-icon">📐</div>
+          <div class="rp-title">按场景精准召回</div>
+          <div class="rp-body">不同链路（训练计划/运动分析/跑步问答）召回不同字段集合，而非全量注入，减少无关信息干扰。</div>
+        </div>
+        <div class="rp-item">
+          <div class="rp-icon">🔁</div>
+          <div class="rp-title">主动维护 autoDream</div>
+          <div class="rp-body">记忆需要定期整理而非只写不管。空闲时合并碎片、消除矛盾、固化推断，让记忆随时间越来越准确。</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+</div>
+
+<footer></footer>
+
+</body>
+</html>
